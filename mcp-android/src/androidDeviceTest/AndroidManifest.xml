@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+
+        <!--
+          android:process forces this provider into its own process, so ContentResolver.call()
+          against it is a real binder transaction with real Parcel marshalling. Without it Android
+          would hand back a direct object reference and the test would pass while proving nothing.
+        -->
+        <provider
+            android:name="org.modelcontextprotocol.android.test.TestMcpProvider"
+            android:authorities="org.modelcontextprotocol.android.test.mcp"
+            android:exported="true"
+            android:process=":mcpprovider">
+            <intent-filter>
+                <action android:name="org.modelcontextprotocol.android.action.MCP_PROVIDER" />
+            </intent-filter>
+            <meta-data
+                android:name="org.modelcontextprotocol.android.version"
+                android:value="1" />
+            <meta-data
+                android:name="org.modelcontextprotocol.android.label"
+                android:value="Test Provider" />
+        </provider>
+
+        <!-- No intent-filter: it should be reachable by authority but absent from discovery. -->
+        <provider
+            android:name="org.modelcontextprotocol.android.test.DenyingMcpProvider"
+            android:authorities="org.modelcontextprotocol.android.test.denied"
+            android:exported="true"
+            android:process=":mcpdenied" />
+
+    </application>
+
+</manifest>

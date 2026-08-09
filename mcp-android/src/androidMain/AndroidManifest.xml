@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+      Merged into every consuming app. Without it, McpProviderDiscovery returns nothing on
+      Android 11+ (API 30): package visibility filtering hides apps the caller hasn't declared an
+      interest in, and queryIntentContentProviders silently returns an empty list rather than
+      failing, which is a miserable thing to debug.
+
+      Deliberately absent: a <permission> declaration for
+      McpProviderContract.PERMISSION_ACCESS_MCP. Two apps declaring the same permission with
+      different protection levels causes install failures, so defining it is left to the provider
+      app that actually wants to enforce it.
+    -->
+    <queries>
+        <intent>
+            <action android:name="org.modelcontextprotocol.android.action.MCP_PROVIDER" />
+        </intent>
+    </queries>
+
+</manifest>
