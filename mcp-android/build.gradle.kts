@@ -45,3 +45,10 @@ kotlin {
         }
     }
 }
+
+// SampleAppCrossAppTest talks to :mcp-android-sample as a separately installed app, which is the
+// only way to exercise a real second uid and real package-visibility filtering. It has to be on
+// the device before the tests run, and nothing else would put it there.
+tasks.matching { it.name == "connectedAndroidDeviceTest" }.configureEach {
+    dependsOn(":mcp-android-sample:installDebug")
+}

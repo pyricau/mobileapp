@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application
+        android:allowBackup="false"
+        android:label="@string/app_name"
+        android:theme="@android:style/Theme.Material.Light">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+          The whole server-side integration. android:exported is what makes it reachable by an
+          agent in another app; the intent-filter is what makes it discoverable; the meta-data is
+          what the agent shows the user. There is no service and no permission, because the system
+          starts this process on demand and NotesMcpProvider decides for itself who may call.
+        -->
+        <provider
+            android:name=".NotesMcpProvider"
+            android:authorities="org.modelcontextprotocol.android.sample.mcp"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="org.modelcontextprotocol.android.action.MCP_PROVIDER" />
+            </intent-filter>
+            <meta-data
+                android:name="org.modelcontextprotocol.android.version"
+                android:value="1" />
+            <meta-data
+                android:name="org.modelcontextprotocol.android.label"
+                android:value="@string/mcp_label" />
+        </provider>
+
+        <!--
+          A test hook, not part of the protocol: it lets an instrumented test grant and revoke
+          agent access without driving the UI. Senders must hold WRITE_SECURE_SETTINGS, which the
+          shell has and an installed app cannot get, so `adb shell am broadcast` reaches it and
+          other apps are rejected by the system before onReceive runs.
+        -->
+        <receiver
+            android:name=".AccessControlReceiver"
+            android:exported="true"
+            android:permission="android.permission.WRITE_SECURE_SETTINGS">
+            <intent-filter>
+                <action android:name="org.modelcontextprotocol.android.sample.SET_AGENT_ACCESS" />
+            </intent-filter>
+        </receiver>
+
+    </application>
+
+</manifest>
