@@ -142,6 +142,12 @@ val experimentalModule = module {
         get<RingDatabase>().httpMcpServerDao()
     }
     single {
+        get<RingDatabase>().contentProviderMcpGroupAssociationDao()
+    }
+    single {
+        get<RingDatabase>().contentProviderMcpServerDao()
+    }
+    single {
         get<RingDatabase>().mcpSandboxGroupDao()
     }
     single {

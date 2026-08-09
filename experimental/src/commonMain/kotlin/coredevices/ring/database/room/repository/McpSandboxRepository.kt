@@ -4,11 +4,15 @@ import androidx.room.Transactor
 import androidx.room.useWriterConnection
 import coredevices.indexai.agent.ServletRepository
 import coredevices.indexai.data.entity.mcp_sandbox.BuiltinMcpGroupAssociation
+import coredevices.indexai.data.entity.mcp_sandbox.ContentProviderMcpGroupAssociation
+import coredevices.indexai.data.entity.mcp_sandbox.ContentProviderMcpServerEntity
 import coredevices.indexai.data.entity.mcp_sandbox.HttpMcpGroupAssociation
 import coredevices.indexai.data.entity.mcp_sandbox.HttpMcpServerEntity
 import coredevices.indexai.data.entity.mcp_sandbox.McpSandboxGroupEntity
 import coredevices.indexai.data.entity.mcp_sandbox.SandboxModelType
 import coredevices.indexai.database.dao.BuiltinMcpGroupAssociationDao
+import coredevices.indexai.database.dao.ContentProviderMcpGroupAssociationDao
+import coredevices.indexai.database.dao.ContentProviderMcpServerDao
 import coredevices.indexai.database.dao.HttpMcpGroupAssociationDao
 import coredevices.indexai.database.dao.HttpMcpServerDao
 import coredevices.indexai.database.dao.McpSandboxGroupDao
@@ -23,6 +27,8 @@ class McpSandboxRepository(
     private val builtinAssociationDao: BuiltinMcpGroupAssociationDao,
     private val httpMcpServerDao: HttpMcpServerDao,
     private val httpMcpGroupAssociationDao: HttpMcpGroupAssociationDao,
+    private val contentProviderMcpServerDao: ContentProviderMcpServerDao,
+    private val contentProviderGroupAssociationDao: ContentProviderMcpGroupAssociationDao,
     private val builtinMcpRepository: ServletRepository,
     private val db: RingDatabase
 ) {
@@ -59,17 +65,45 @@ class McpSandboxRepository(
             },
             httpMcpServerDao.getAllByGroupId(groupId).map {
                 it.map { McpServerEntry.HttpServerEntry(it) }
+            },
+            contentProviderMcpServerDao.getAllByGroupId(groupId).map {
+                it.map { McpServerEntry.ContentProviderEntry(it) }
             }
-        ) { builtinAssociations, httpEntities ->
-            builtinAssociations + httpEntities
+        ) { builtinAssociations, httpEntities, contentProviderEntities ->
+            builtinAssociations + httpEntities + contentProviderEntities
         }
     }
 
-    /** All known servers regardless of group membership: every builtin plus every HTTP server. */
+    /** All known servers regardless of group membership: builtins, HTTP servers, and local apps. */
     fun getAllServerEntriesFlow(): Flow<List<McpServerEntry>> {
-        return httpMcpServerDao.getAllFlow().map { servers ->
+        return combine(
+            httpMcpServerDao.getAllFlow(),
+            contentProviderMcpServerDao.getAllFlow()
+        ) { httpServers, localApps ->
             builtinMcpRepository.getAllServlets().map { McpServerEntry.BuiltinMcpEntry(it.name) } +
-                servers.map { McpServerEntry.HttpServerEntry(it) }
+                httpServers.map { McpServerEntry.HttpServerEntry(it) } +
+                localApps.map { McpServerEntry.ContentProviderEntry(it) }
+        }
+    }
+
+    /** Enables a discovered on-device provider, or disables it by passing no groups. */
+    suspend fun setGroupsForLocalProvider(
+        server: ContentProviderMcpServerEntity,
+        groupIds: Set<Long>
+    ) {
+        db.useWriterConnection {
+            it.withTransaction(Transactor.SQLiteTransactionType.IMMEDIATE) {
+                if (groupIds.isEmpty()) {
+                    // Nothing left to remember about an app the user turned off; the associations
+                    // go with it by FK cascade.
+                    contentProviderMcpServerDao.deleteByAuthority(server.authority)
+                } else {
+                    // Upserted rather than inserted-if-absent so a relabelled or reinstalled app
+                    // refreshes its cached label and package.
+                    contentProviderMcpServerDao.insertServer(server)
+                    applyGroupsForEntry(McpServerEntry.ContentProviderEntry(server), groupIds)
+                }
+            }
         }
     }
 
@@ -79,6 +113,8 @@ class McpSandboxRepository(
                 builtinAssociationDao.getGroupIdsForBuiltin(entry.builtinMcpName)
             is McpServerEntry.HttpServerEntry ->
                 httpMcpGroupAssociationDao.getGroupIdsForServer(entry.server.id)
+            is McpServerEntry.ContentProviderEntry ->
+                contentProviderGroupAssociationDao.getGroupIdsForServer(entry.server.authority)
         }.toSet()
     }
 
@@ -116,6 +152,24 @@ class McpSandboxRepository(
                 toRemove.forEach {
                     httpMcpGroupAssociationDao.deleteAssociation(
                         HttpMcpGroupAssociation(groupId = it, httpMcpId = entry.server.id)
+                    )
+                }
+            }
+            is McpServerEntry.ContentProviderEntry -> {
+                toAdd.forEach {
+                    contentProviderGroupAssociationDao.insertAssociation(
+                        ContentProviderMcpGroupAssociation(
+                            groupId = it,
+                            authority = entry.server.authority
+                        )
+                    )
+                }
+                toRemove.forEach {
+                    contentProviderGroupAssociationDao.deleteAssociation(
+                        ContentProviderMcpGroupAssociation(
+                            groupId = it,
+                            authority = entry.server.authority
+                        )
                     )
                 }
             }
@@ -171,4 +225,7 @@ class McpSandboxRepository(
 sealed class McpServerEntry {
     data class HttpServerEntry(val server: HttpMcpServerEntity) : McpServerEntry()
     data class BuiltinMcpEntry(val builtinMcpName: String) : McpServerEntry()
+
+    /** An app on this device, reached over its ContentProvider. */
+    data class ContentProviderEntry(val server: ContentProviderMcpServerEntity) : McpServerEntry()
 }

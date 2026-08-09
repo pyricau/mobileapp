@@ -21,10 +21,14 @@ import coredevices.indexai.data.entity.RingTransferInfo
 import coredevices.indexai.data.entity.ToolCall
 import coredevices.indexai.data.entity.mcp_sandbox.BuiltinMcpGroupAssociation
 import coredevices.indexai.data.entity.mcp_sandbox.HttpMcpGroupAssociation
+import coredevices.indexai.data.entity.mcp_sandbox.ContentProviderMcpGroupAssociation
+import coredevices.indexai.data.entity.mcp_sandbox.ContentProviderMcpServerEntity
 import coredevices.indexai.data.entity.mcp_sandbox.HttpMcpServerEntity
 import coredevices.indexai.data.entity.mcp_sandbox.McpSandboxGroupEntity
 import coredevices.indexai.database.dao.BuiltinMcpGroupAssociationDao
 import coredevices.indexai.database.dao.ConversationMessageDao
+import coredevices.indexai.database.dao.ContentProviderMcpGroupAssociationDao
+import coredevices.indexai.database.dao.ContentProviderMcpServerDao
 import coredevices.indexai.database.dao.HttpMcpGroupAssociationDao
 import coredevices.indexai.database.dao.HttpMcpServerDao
 import coredevices.indexai.database.dao.LocalRecordingDao
@@ -73,6 +77,8 @@ import kotlin.uuid.Uuid
         BuiltinMcpGroupAssociation::class,
         HttpMcpGroupAssociation::class,
         HttpMcpServerEntity::class,
+        ContentProviderMcpGroupAssociation::class,
+        ContentProviderMcpServerEntity::class,
         McpSandboxGroupEntity::class,
         RecordingProcessingTaskEntity::class,
         TraceSessionEntity::class,
@@ -84,7 +90,7 @@ import kotlin.uuid.Uuid
         RecordingFeedItem::class,
         RingTransferFeedItem::class
     ],
-    version = 32,
+    version = 33,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -119,6 +125,9 @@ import kotlin.uuid.Uuid
         AutoMigration(from = 30, to = 31),
         // 31→32: adds LocalReminderData.notifyBeforeMillis (early heads-up notification lead time).
         AutoMigration(from = 31, to = 32),
+        // 32→33: adds ContentProviderMcpServerEntity and its group association (on-device MCP
+        // providers the user has enabled).
+        AutoMigration(from = 32, to = 33),
     ]
 )
 @TypeConverters(Converters::class)
@@ -134,6 +143,8 @@ abstract class RingDatabase: RoomDatabase() {
     abstract fun builtinMcpGroupAssociationDao(): BuiltinMcpGroupAssociationDao
     abstract fun httpMcpGroupAssociationDao(): HttpMcpGroupAssociationDao
     abstract fun httpMcpServerDao(): HttpMcpServerDao
+    abstract fun contentProviderMcpGroupAssociationDao(): ContentProviderMcpGroupAssociationDao
+    abstract fun contentProviderMcpServerDao(): ContentProviderMcpServerDao
     abstract fun mcpSandboxGroupDao(): McpSandboxGroupDao
     abstract fun recordingProcessingTaskDao(): RecordingProcessingTaskDao
     abstract fun traceSessionDao(): TraceSessionDao

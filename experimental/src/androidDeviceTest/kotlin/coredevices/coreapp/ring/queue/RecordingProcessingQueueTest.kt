@@ -206,6 +206,8 @@ class RecordingProcessingQueueTest {
         single { get<RingDatabase>().builtinMcpGroupAssociationDao() }
         single { get<RingDatabase>().httpMcpGroupAssociationDao() }
         single { get<RingDatabase>().httpMcpServerDao() }
+        single { get<RingDatabase>().contentProviderMcpGroupAssociationDao() }
+        single { get<RingDatabase>().contentProviderMcpServerDao() }
         single { get<RingDatabase>().mcpSandboxGroupDao() }
         single { get<RingDatabase>().recordingProcessingTaskDao() }
         single { get<RingDatabase>().traceSessionDao() }

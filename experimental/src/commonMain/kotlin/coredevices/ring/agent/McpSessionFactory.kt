@@ -44,6 +44,13 @@ class McpSessionFactory(
                     when (it) {
                         is McpServerEntry.BuiltinMcpEntry -> builtinServletRepository.resolveName(it.builtinMcpName)
                         is McpServerEntry.HttpServerEntry -> it.server.toMcpIntegration()
+                        // Null when the app has been uninstalled since the user enabled it, which
+                        // mapNotNull drops: the rest of the session still comes up.
+                        is McpServerEntry.ContentProviderEntry -> createLocalMcpIntegration(
+                            name = it.server.label,
+                            authority = it.server.authority,
+                            implementation = implementation,
+                        )
                     }
                 }
             return McpSession(integrations, scope)

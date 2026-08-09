@@ -49,6 +49,7 @@ import coredevices.indexai.data.entity.mcp_sandbox.SandboxModelType
 import coredevices.mcp.client.HttpMcpIntegration
 import coredevices.mcp.client.HttpMcpProtocol
 import coredevices.mcp.data.McpPrompt
+import coredevices.ring.agent.LocalMcpProvider
 import coredevices.ring.database.room.repository.McpServerEntry
 import coredevices.ring.ui.PreviewWrapper
 import coredevices.ui.M3Dialog
@@ -58,11 +59,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.jetbrains.compose.ui.tooling.preview.Preview
 
-/** "MCP Servers" tab: every known server (builtin and HTTP), each editable
+/** "MCP Servers" tab: every known server (builtin, HTTP, and apps on this device), each editable
  *  to choose which sandbox groups it belongs to. */
 @Composable
 fun McpServersTab(
     serverEntries: StateFlow<List<McpServerEntry>>,
+    discoveredLocalProviders: StateFlow<List<LocalMcpProvider>>,
     allGroups: StateFlow<List<McpSandboxGroupEntity>>,
     defaultGroupId: Long,
     showAddServerDialog: Boolean,
@@ -71,15 +73,37 @@ fun McpServersTab(
     onSaveHttpServer: (HttpMcpServerEntity, Set<Long>) -> Unit,
     onSetBuiltinGroups: (String, Set<Long>) -> Unit,
     onDeleteHttpServer: (HttpMcpServerEntity) -> Unit,
+    onSetLocalProviderGroups: (LocalMcpProvider, Set<Long>) -> Unit = { _, _ -> },
+    onRefreshLocalProviders: () -> Unit = { },
 ) {
     val entries by serverEntries.collectAsState()
+    val discovered by discoveredLocalProviders.collectAsState()
     val groups by allGroups.collectAsState()
     var editingEntry by remember { mutableStateOf<McpServerEntry?>(null) }
     var editingGroupIds by remember { mutableStateOf<Set<Long>?>(null) }
+    var enablingProvider by remember { mutableStateOf<LocalMcpProvider?>(null) }
+
+    // An app can be installed or removed while this screen is in the background, and the source is
+    // a PackageManager query rather than something observable.
+    LaunchedEffect(Unit) { onRefreshLocalProviders() }
 
     LaunchedEffect(editingEntry) {
         editingGroupIds = null
         editingGroupIds = editingEntry?.let { loadGroupIds(it) }
+    }
+
+    enablingProvider?.let { provider ->
+        LocalProviderGroupsDialog(
+            label = provider.label,
+            packageName = provider.packageName,
+            initialGroupIds = setOf(defaultGroupId),
+            allGroups = groups,
+            onDismiss = { enablingProvider = null },
+            onConfirm = { groupIds ->
+                onSetLocalProviderGroups(provider, groupIds)
+                enablingProvider = null
+            }
+        )
     }
 
     if (showAddServerDialog) {
@@ -129,8 +153,35 @@ fun McpServersTab(
                     }
                 )
             }
+            is McpServerEntry.ContentProviderEntry -> {
+                LocalProviderGroupsDialog(
+                    label = editing.server.label,
+                    packageName = editing.server.packageName,
+                    initialGroupIds = editingGroups,
+                    allGroups = groups,
+                    onDismiss = { editingEntry = null },
+                    onConfirm = { groupIds ->
+                        onSetLocalProviderGroups(
+                            LocalMcpProvider(
+                                packageName = editing.server.packageName,
+                                authority = editing.server.authority,
+                                label = editing.server.label,
+                            ),
+                            groupIds
+                        )
+                        editingEntry = null
+                    }
+                )
+            }
         }
     }
+
+    // Apps already enabled are listed above as entries; offering them here again would just be a
+    // second control for the same thing.
+    val enabledAuthorities = entries
+        .filterIsInstance<McpServerEntry.ContentProviderEntry>()
+        .mapTo(mutableSetOf()) { it.server.authority }
+    val available = discovered.filterNot { it.authority in enabledAuthorities }
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth()
@@ -141,6 +192,33 @@ fun McpServersTab(
                 entry = entry,
                 onClick = { editingEntry = entry }
             )
+        }
+
+        if (available.isNotEmpty()) {
+            item {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Text(
+                        text = "Apps on this device",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Text(
+                        text = "These apps offer tools over MCP. Nothing is shared until you " +
+                            "turn one on, and the app decides for itself whether to accept.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            items(available.size) { index ->
+                val provider = available[index]
+                ListItem(
+                    modifier = Modifier.clickable { enablingProvider = provider },
+                    overlineContent = { Text("On device") },
+                    headlineContent = { Text(provider.label) },
+                    supportingContent = { Text(provider.packageName) },
+                    trailingContent = { Text("Enable") }
+                )
+            }
         }
     }
 }
@@ -240,6 +318,59 @@ private fun BuiltinGroupsDialog(
                 optionEnabled = { group, isSelected ->
                     !(isSelected && group.id == defaultGroupId)
                 }
+            )
+        }
+    }
+}
+
+/**
+ * Chooses which sandbox groups may use an app installed on this device.
+ *
+ * There is nothing to type: the label, package and authority all come from the app's manifest.
+ * Clearing every group turns the app off, which is the same gesture as removing it.
+ */
+@Composable
+private fun LocalProviderGroupsDialog(
+    label: String,
+    packageName: String,
+    initialGroupIds: Set<Long>,
+    allGroups: List<McpSandboxGroupEntity>,
+    onDismiss: () -> Unit,
+    onConfirm: (Set<Long>) -> Unit
+) {
+    var selectedGroupIds by remember { mutableStateOf(initialGroupIds) }
+    M3Dialog(
+        onDismissRequest = onDismiss,
+        title = { Text(label) },
+        buttons = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+            Spacer(Modifier.width(8.dp))
+            TextButton(onClick = { onConfirm(selectedGroupIds) }) {
+                Text(if (selectedGroupIds.isEmpty()) "Turn off" else "Save")
+            }
+        }
+    ) {
+        Column {
+            Text(
+                text = packageName,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Choose which sandbox groups can use this app's tools. Calls stay on the device, " +
+                    "and the app may still refuse them."
+            )
+            Spacer(Modifier.height(8.dp))
+            GroupSelectionDropdown(
+                allGroups = allGroups,
+                selectedGroupIds = selectedGroupIds,
+                onSelectionChange = { selectedGroupIds = it },
+                // Unlike builtins, an on-device app can be removed from every group — that is how
+                // the user turns it off.
+                optionEnabled = { _, _ -> true }
             )
         }
     }
@@ -546,6 +677,7 @@ fun McpServerEntryItem(
                 when (entry) {
                     is McpServerEntry.BuiltinMcpEntry -> "Built-in"
                     is McpServerEntry.HttpServerEntry -> "HTTP"
+                    is McpServerEntry.ContentProviderEntry -> "On device"
                 }
             )
         },
@@ -555,6 +687,7 @@ fun McpServerEntryItem(
                     is McpServerEntry.BuiltinMcpEntry -> entry.builtinMcpName
                     is McpServerEntry.HttpServerEntry ->
                         entry.server.cachedTitle.ifBlank { entry.server.name }
+                    is McpServerEntry.ContentProviderEntry -> entry.server.label
                 }
             )
         },
@@ -562,6 +695,9 @@ fun McpServerEntryItem(
             when (entry) {
                 is McpServerEntry.HttpServerEntry -> {
                     Text(entry.server.url)
+                }
+                is McpServerEntry.ContentProviderEntry -> {
+                    Text(entry.server.packageName)
                 }
                 else -> {}
             }
@@ -582,6 +718,15 @@ private fun McpServersTabPreview() {
             serverEntries = MutableStateFlow(
                 listOf(
                     McpServerEntry.BuiltinMcpEntry("builtin-1"),
+                )
+            ),
+            discoveredLocalProviders = MutableStateFlow(
+                listOf(
+                    LocalMcpProvider(
+                        packageName = "org.modelcontextprotocol.android.sample",
+                        authority = "org.modelcontextprotocol.android.sample.mcp",
+                        label = "Notes",
+                    )
                 )
             ),
             allGroups = MutableStateFlow(previewGroups),

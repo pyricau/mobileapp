@@ -48,16 +48,20 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import coreapp.util.generated.resources.Res
 import coreapp.util.generated.resources.back
+import coredevices.indexai.data.entity.mcp_sandbox.ContentProviderMcpServerEntity
 import coredevices.indexai.data.entity.mcp_sandbox.HttpMcpServerEntity
 import coredevices.indexai.data.entity.mcp_sandbox.McpSandboxGroupEntity
 import coredevices.indexai.data.entity.mcp_sandbox.SandboxModelType
 import coredevices.ring.agent.LlmMode
+import coredevices.ring.agent.LocalMcpProvider
+import coredevices.ring.agent.discoverLocalMcpProviders
 import coredevices.ring.database.Preferences
 import coredevices.ring.database.room.repository.McpSandboxRepository
 import coredevices.ring.database.room.repository.McpServerEntry
 import coredevices.ring.ui.PreviewWrapper
 import coredevices.ui.M3Dialog
 import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
@@ -89,6 +93,38 @@ class McpSandboxGroupsViewModel(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = emptyList()
     )
+
+    private val _discoveredLocalProviders = MutableStateFlow<List<LocalMcpProvider>>(emptyList())
+
+    /**
+     * Apps installed on this device that expose MCP tools.
+     *
+     * Refreshed rather than observed: the source is a PackageManager query, and the set only
+     * changes when something is installed or removed.
+     */
+    val discoveredLocalProviders: StateFlow<List<LocalMcpProvider>> = _discoveredLocalProviders
+
+    init {
+        refreshDiscoveredLocalProviders()
+    }
+
+    fun refreshDiscoveredLocalProviders() {
+        _discoveredLocalProviders.value = discoverLocalMcpProviders()
+    }
+
+    /** Enables [provider] for [groupIds], or disables it entirely when the set is empty. */
+    fun setLocalProviderGroups(provider: LocalMcpProvider, groupIds: Set<Long>) {
+        viewModelScope.launch {
+            mcpSandboxRepository.setGroupsForLocalProvider(
+                ContentProviderMcpServerEntity(
+                    authority = provider.authority,
+                    packageName = provider.packageName,
+                    label = provider.label,
+                ),
+                groupIds
+            )
+        }
+    }
 
     fun updateModelType(groupId: Long, modelType: SandboxModelType) {
         viewModelScope.launch {
@@ -221,6 +257,7 @@ fun McpSandboxGroups(coreNav: CoreNav) {
                 )
                 SERVERS_TAB -> McpServersTab(
                     serverEntries = vm.serverEntries,
+                    discoveredLocalProviders = vm.discoveredLocalProviders,
                     allGroups = vm.sandboxGroups,
                     defaultGroupId = defaultGroupId,
                     showAddServerDialog = showAddServerDialog,
@@ -228,7 +265,9 @@ fun McpSandboxGroups(coreNav: CoreNav) {
                     loadGroupIds = vm::groupIdsForEntry,
                     onSaveHttpServer = vm::saveHttpServer,
                     onSetBuiltinGroups = vm::setBuiltinGroups,
-                    onDeleteHttpServer = vm::deleteHttpServer
+                    onDeleteHttpServer = vm::deleteHttpServer,
+                    onSetLocalProviderGroups = vm::setLocalProviderGroups,
+                    onRefreshLocalProviders = vm::refreshDiscoveredLocalProviders
                 )
             }
         }
