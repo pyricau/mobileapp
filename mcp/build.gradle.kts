@@ -61,6 +61,8 @@ kotlin {
         }
         androidMain.dependencies {
             implementation(libs.ktor.client.okhttp)
+            // MCP over ContentProvider: Android-only, so it can't live in commonMain.
+            api(project(":mcp-android"))
         }
         jvmTest.dependencies {
             implementation(libs.kotlin.test.junit)

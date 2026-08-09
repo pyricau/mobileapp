@@ -6,7 +6,6 @@ import io.netty.util.internal.logging.Slf4JLoggerFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import java.io.IOException
-import kotlin.test.Ignore
 import kotlin.test.Test
 
 class HttpMcpIntegrationTest {
@@ -20,7 +19,6 @@ class HttpMcpIntegrationTest {
         return "http://127.0.0.1:${port}/${if (sse) "sse" else ""}"
     }
 
-    @Ignore
     @Test
     fun basicClientConnectionTest() {
         var port = initialPort
@@ -41,6 +39,7 @@ class HttpMcpIntegrationTest {
             )
             val tools = try {
                 runBlocking(Dispatchers.IO) {
+                    integration.connect()
                     integration.listTools()
                 }
             } catch (e: StreamableHttpError) {
@@ -54,7 +53,6 @@ class HttpMcpIntegrationTest {
 
     // The test server advertises only the tools capability, so it stands in for any MCP
     // server that doesn't support prompts: listPrompts must return empty, not throw.
-    @Ignore
     @Test
     fun listPromptsEmptyWhenServerLacksPromptsCapability() {
         var port = initialPort
