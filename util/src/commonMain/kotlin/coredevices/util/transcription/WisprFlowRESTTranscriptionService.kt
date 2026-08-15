@@ -120,11 +120,7 @@ class WisprFlowRESTTranscriptionService(
 
         val request = WisprTranscribeRequest(
             audio = Base64.encode(wavBytes),
-            language = when (language) {
-                // Omit to enable server-side auto-detection.
-                is STTLanguage.Automatic -> null
-                is STTLanguage.Specific -> language.languageCodes.toList()
-            },
+            language = language.toWisprLanguages(),
             context = buildContext(conversationContext, dictionaryContext, contentContext),
         )
 
@@ -238,4 +234,13 @@ class WisprFlowRESTTranscriptionService(
         val value = (data[byteIndex].toInt() and 0xFF) or (data[byteIndex + 1].toInt() shl 8)
         return value.toShort().toDouble()
     }
+}
+
+/**
+ * Wispr constrains detection to the codes it is given, so the whole selection goes on the wire.
+ * Omitting the field auto-detects across every language, which is the less accurate mode.
+ */
+internal fun STTLanguage.toWisprLanguages(): List<String>? = when (this) {
+    is STTLanguage.Automatic -> null
+    is STTLanguage.Specific -> languageCodes
 }

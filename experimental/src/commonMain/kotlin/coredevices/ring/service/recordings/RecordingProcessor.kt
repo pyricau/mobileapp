@@ -215,7 +215,7 @@ class RecordingProcessor(
             sampleRate = sampleRate,
             encoding = encoding,
             dictionaryContext = dictionaryContext,
-            language = STTLanguage.fromCodeOrAutomatic(coreConfigFlow.value.sttConfig.spokenLanguage),
+            language = coreConfigFlow.value.sttConfig.language,
         )
     }
 

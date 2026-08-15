@@ -156,7 +156,8 @@ class BugReportProcessor(
             val isModelReady = transcriptionService.isModelReady
             val configuredModel = transcriptionService.configuredModel
             val configuredMode = transcriptionService.configuredMode
-            val configuredLanguage = transcriptionService.configuredLanguage ?: "Auto/Not specified"
+            val configuredLanguage = transcriptionService.configuredLanguages
+                .takeIf { it.isNotEmpty() }?.joinToString(", ") ?: "Auto/Not specified"
             val lastSuccessfulMode = when (transcriptionService.lastSuccessfulMode) {
                 CactusSTTMode.LocalOnly, CactusSTTMode.LocalFirst -> "Local"
                 CactusSTTMode.RemoteOnly, CactusSTTMode.RemoteFirst -> "Remote"

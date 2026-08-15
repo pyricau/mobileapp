@@ -33,4 +33,7 @@ enum class CactusSTTMode(val id: Int) {
     fun usesLocalCactus(): Boolean {
         return this in setOf(RemoteFirst, LocalOnly, LocalFirst, RebbleFirst, RebbleFallback)
     }
+
+    /** Only the Wispr cloud backend takes a language list; every other engine gets the primary. */
+    fun usesOnlyPrimaryLanguage(): Boolean = this !in setOf(RemoteOnly, RemoteFirst)
 }

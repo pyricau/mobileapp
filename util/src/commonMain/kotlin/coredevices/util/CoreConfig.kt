@@ -4,6 +4,7 @@ import co.touchlab.kermit.Logger
 import com.russhwolf.settings.Settings
 import com.russhwolf.settings.set
 import coredevices.util.models.CactusSTTMode
+import coredevices.util.transcription.STTLanguage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -106,6 +107,19 @@ data class CoreConfig(
 data class STTConfig(
     val mode: CactusSTTMode = CactusSTTMode.RemoteOnly,
     val modelName: String? = null,
-    /** ISO 639-1 language code. Null means auto-detect. */
+    /** Superseded by [spokenLanguages]; still read so a pre-existing selection survives upgrade. */
     val spokenLanguage: String? = null,
-)
+    /** ISO 639-1 language codes, primary first. Empty means auto-detect. */
+    val spokenLanguages: List<String> = emptyList(),
+) {
+    /** Selected codes, primary first, falling back to the single-language [spokenLanguage]. */
+    val languages: List<String>
+        get() = spokenLanguages.ifEmpty { listOfNotNull(spokenLanguage?.takeIf { it.isNotBlank() }) }
+
+    val language: STTLanguage get() = STTLanguage.fromCodes(languages)
+
+    fun withLanguages(codes: List<String>): STTConfig = copy(
+        spokenLanguage = null,
+        spokenLanguages = codes.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
+    )
+}

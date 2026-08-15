@@ -366,7 +366,7 @@ class WisprFlowTranscriptionService(
             ),
             language = when (language) {
                 is STTLanguage.Automatic -> listOf("en")
-                is STTLanguage.Specific -> language.languageCodes.toList()
+                is STTLanguage.Specific -> language.languageCodes
             }
         )
         send(Frame.Text(WisprJson.encodeToString(authMsg)))

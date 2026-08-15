@@ -64,7 +64,7 @@ class RebbleAsrTranscription(
         }
         val language = RebbleAsrService.pickLanguage(
             voice = voice,
-            iso639_1Code = coreConfigFlow.value.sttConfig.spokenLanguage,
+            iso639_1Code = coreConfigFlow.value.sttConfig.languages.firstOrNull(),
         ) ?: return TranscriptionResult.Error("No Rebble language endpoint available")
 
         val host = extractHost(language.endpoint)
