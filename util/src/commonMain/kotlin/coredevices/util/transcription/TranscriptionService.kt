@@ -46,16 +46,27 @@ sealed interface STTLanguage {
     data object Automatic : STTLanguage
 
     /**
-     * ISO 639-1 language codes, e.g. "en", "es", "fr".
+     * ISO 639-1 language codes, e.g. "en", "es", "fr". Modelled as primary-plus-rest so there is
+     * always exactly one language for the engines that accept only one; Wispr takes the whole
+     * [languageCodes] list and constrains detection to it.
      */
-    data class Specific(val languageCodes: Set<String>) : STTLanguage
+    data class Specific(
+        val primary: String,
+        val additional: List<String> = emptyList(),
+    ) : STTLanguage {
+        val languageCodes: List<String> get() = listOf(primary) + additional
+    }
 
     companion object {
         /**
-         * Resolve an ISO 639-1 language code into an [STTLanguage]. Null/blank -> [Automatic].
+         * Resolve ISO 639-1 [codes] into an [STTLanguage], taking the first as primary. Blanks and
+         * duplicates are dropped; nothing left -> [Automatic].
          */
-        fun fromCodeOrAutomatic(code: String?): STTLanguage =
-            code?.takeIf { it.isNotBlank() }?.let { Specific(setOf(it)) } ?: Automatic
+        fun fromCodes(codes: List<String>): STTLanguage {
+            val cleaned = codes.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            val primary = cleaned.firstOrNull() ?: return Automatic
+            return Specific(primary, cleaned.drop(1))
+        }
     }
 }
 
@@ -64,6 +75,26 @@ sealed interface STTLanguage {
  * Pairs are (code, English display name).
  */
 expect val SpokenLanguageOptions: List<Pair<String, String>>
+
+/**
+ * Settings-row summary of a spoken-language selection, e.g. "English · also French".
+ * [onlyPrimaryUsed] reflects the selected speech mode: engines other than the Wispr cloud backend
+ * accept a single language, so the extras are inert and the summary says so.
+ */
+fun spokenLanguageSummary(
+    codes: List<String>,
+    onlyPrimaryUsed: Boolean,
+    displayName: (String) -> String,
+): String {
+    val primary = codes.firstOrNull()?.let(displayName) ?: return "Automatic"
+    val additional = codes.drop(1)
+    return when {
+        additional.isEmpty() -> primary
+        onlyPrimaryUsed ->
+            "$primary · ${additional.joinToString(", ") { displayName(it) }} unused in this speech mode"
+        else -> "$primary · also ${additional.joinToString(", ") { displayName(it) }}"
+    }
+}
 
 /**
  * Qualify a bare ISO 639-1 [languageCode] with a [region] (e.g. the device region from

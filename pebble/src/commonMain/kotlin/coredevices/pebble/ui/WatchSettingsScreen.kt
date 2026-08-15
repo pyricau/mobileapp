@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.BatteryFull
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DoNotDisturb
@@ -62,12 +63,12 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -147,6 +148,7 @@ import coredevices.util.models.RecommendedModel
 import coredevices.util.rememberUiContext
 import coredevices.util.transcription.PlatformSpeechRecognizer
 import coredevices.util.transcription.SpokenLanguageOptions
+import coredevices.util.transcription.spokenLanguageSummary
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.auth.auth
 import dev.gitlive.firebase.crashlytics.crashlytics
@@ -358,12 +360,11 @@ fun rememberSettingsItemsState(navBarNav: NavBarNav?, snackbarDisplay: SnackbarD
     val modelDownloadState by modelManager.modelDownloadStatus.collectAsState()
     if (showSpokenLanguageDialog) {
         SpokenLanguagePickerDialog(
-            selectedCode = coreConfig.sttConfig.spokenLanguage,
-            onLanguageSelected = { code ->
+            selectedCodes = coreConfig.sttConfig.languages,
+            onlyPrimaryUsed = coreConfig.sttConfig.mode.usesOnlyPrimaryLanguage(),
+            onLanguagesSelected = { codes ->
                 coreConfigHolder.update(
-                    coreConfig.copy(
-                        sttConfig = coreConfig.sttConfig.copy(spokenLanguage = code)
-                    )
+                    coreConfig.copy(sttConfig = coreConfig.sttConfig.withLanguages(codes))
                 )
                 showSpokenLanguageDialog = false
             },
@@ -1560,9 +1561,10 @@ fun rememberSettingsItemsState(navBarNav: NavBarNav?, snackbarDisplay: SnackbarD
                 ) },
                 basicSettingsActionItem(
                     title = "Spoken Language",
-                    description = coreConfig.sttConfig.spokenLanguage
-                        ?.let { code -> SpokenLanguageOptions.firstOrNull { it.first == code }?.second ?: code }
-                        ?: "Automatic",
+                    description = spokenLanguageSummary(
+                        codes = coreConfig.sttConfig.languages,
+                        onlyPrimaryUsed = coreConfig.sttConfig.mode.usesOnlyPrimaryLanguage(),
+                    ) { code -> SpokenLanguageOptions.firstOrNull { it.first == code }?.second ?: code },
                     keywords = "language stt speech recognition locale iso",
                     topLevelType = TopLevelType.Phone,
                     section = Section.Speech,
@@ -2802,12 +2804,15 @@ fun STTLanguageDialog(
 
 @Composable
 fun SpokenLanguagePickerDialog(
-    selectedCode: String?,
-    onLanguageSelected: (String?) -> Unit,
+    selectedCodes: List<String>,
+    onlyPrimaryUsed: Boolean,
+    onLanguagesSelected: (List<String>) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
+    var selection by remember { mutableStateOf(selectedCodes) }
     var query by remember { mutableStateOf("") }
     val options = remember { SpokenLanguageOptions }
+    val nameFor = { code: String -> options.firstOrNull { it.first == code }?.second ?: code }
     val filtered = remember(query, options) {
         if (query.isBlank()) {
             options
@@ -2825,9 +2830,34 @@ fun SpokenLanguagePickerDialog(
         title = { Text("Spoken Language") },
         buttons = {
             TextButton(onClick = onDismissRequest) { Text("Cancel") }
+            TextButton(onClick = { onLanguagesSelected(selection) }) { Text("OK") }
         },
     ) {
         Column(Modifier.fillMaxWidth()) {
+            if (selection.isNotEmpty()) {
+                selection.forEachIndexed { index, code ->
+                    SelectedLanguageRow(
+                        label = nameFor(code),
+                        isPrimary = index == 0,
+                        onMakePrimary = { selection = listOf(code) + selection.filterNot { it == code } },
+                        onRemove = { selection = selection.filterNot { it == code } },
+                    )
+                }
+                Text(
+                    when {
+                        selection.size == 1 ->
+                            "Add more languages if you switch between them while speaking."
+                        onlyPrimaryUsed ->
+                            "The current speech mode recognises one language at a time and will " +
+                                "use ${nameFor(selection.first())}. Cloud recognition uses the whole list."
+                        else ->
+                            "Speech is detected as one of these, which is more accurate than " +
+                                "detecting across every language."
+                    },
+                    fontSize = 11.sp,
+                )
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            }
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
@@ -2841,16 +2871,22 @@ fun SpokenLanguagePickerDialog(
                     item(key = "__automatic__") {
                         SpokenLanguageRow(
                             label = "Automatic",
-                            selected = selectedCode == null,
-                            onClick = { onLanguageSelected(null) },
+                            checked = selection.isEmpty(),
+                            onToggle = { selection = emptyList() },
                         )
                     }
                 }
                 items(filtered, key = { it.first }) { (code, name) ->
                     SpokenLanguageRow(
                         label = name,
-                        selected = selectedCode == code,
-                        onClick = { onLanguageSelected(code) },
+                        checked = code in selection,
+                        onToggle = {
+                            selection = if (code in selection) {
+                                selection.filterNot { it == code }
+                            } else {
+                                selection + code
+                            }
+                        },
                     )
                 }
             }
@@ -2864,19 +2900,42 @@ fun SpokenLanguagePickerDialog(
 }
 
 @Composable
+private fun SelectedLanguageRow(
+    label: String,
+    isPrimary: Boolean,
+    onMakePrimary: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+    ) {
+        Text(label, modifier = Modifier.weight(1f))
+        if (isPrimary) {
+            Text("Primary", fontSize = 11.sp)
+        } else {
+            TextButton(onClick = onMakePrimary) { Text("Make primary", fontSize = 11.sp) }
+        }
+        IconButton(onClick = onRemove) {
+            Icon(Icons.Default.Close, contentDescription = "Remove $label")
+        }
+    }
+}
+
+@Composable
 private fun SpokenLanguageRow(
     label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
+    checked: Boolean,
+    onToggle: () -> Unit,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable(onClick = onToggle)
             .padding(vertical = 8.dp, horizontal = 4.dp),
     ) {
-        RadioButton(selected = selected, onClick = onClick)
+        Checkbox(checked = checked, onCheckedChange = { onToggle() })
         Spacer(Modifier.width(8.dp))
         Text(label)
     }

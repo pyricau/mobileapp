@@ -55,7 +55,7 @@ class HybridTranscriptionService(
     // Diagnostics consumed by the bug report STT summary.
     val configuredMode get() = sttConfig.mode
     val configuredModel get() = sttConfig.modelName
-    val configuredLanguage get() = sttConfig.spokenLanguage
+    val configuredLanguages get() = sttConfig.languages
     val lastSuccessfulMode get() = _lastSuccessfulMode
     val lastModelUsed get() = _lastModelUsed ?: cactus.lastModelUsed
     val isModelReady get() = cactus.isModelReady
@@ -205,8 +205,8 @@ class HybridTranscriptionService(
                 RoutedResult(text, sttMode, configuredModel)
             }
             CactusSTTMode.PlatformOnly -> {
-                val languageTag = ((language as? STTLanguage.Specific)?.languageCodes?.firstOrNull()
-                    ?: sttConfig.spokenLanguage)?.let { toBcp47(it, null) }
+                val languageTag = ((language as? STTLanguage.Specific)?.primary
+                    ?: sttConfig.languages.firstOrNull())?.let { toBcp47(it, null) }
                 // The mode syncs across devices; fall back to cloud where the platform
                 // engine isn't available (Android, iOS < 26), hasn't been granted the speech
                 // recognition permission, or can't transcribe the requested language. The

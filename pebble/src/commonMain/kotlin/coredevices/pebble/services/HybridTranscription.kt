@@ -4,7 +4,6 @@ import coredevices.speex.SpeexCodec
 import coredevices.speex.SpeexDecodeResult
 import coredevices.util.CoreConfigFlow
 import coredevices.util.transcription.HybridTranscriptionService
-import coredevices.util.transcription.STTLanguage
 import coredevices.util.transcription.TranscriptionException
 import coredevices.util.transcription.TranscriptionSessionStatus
 import io.ktor.utils.io.CancellationException
@@ -86,7 +85,7 @@ class HybridTranscription(
                             bytesRead += bytesToRead
                         }
                     }.flowOn(Dispatchers.IO),
-                    language = STTLanguage.fromCodeOrAutomatic(coreConfigFlow.value.sttConfig.spokenLanguage),
+                    language = coreConfigFlow.value.sttConfig.language,
                     contentContext = if (isNotificationReply) "Reply to Instant Message" else null,
                     dictionaryContext = recentContacts,
                     sampleRate = encoderInfo.sampleRate.toInt(),

@@ -104,8 +104,8 @@ class KirinkiTranscriptionService : ApiClient(CommonBuildKonfig.USER_AGENT_VERSI
 
         val response = try {
             client.post(url) {
-                if (language is STTLanguage.Specific && language.languageCodes.isNotEmpty()) {
-                    parameter("language_code", toBcp47(language.languageCodes.first(), Locale.current.region))
+                if (language is STTLanguage.Specific) {
+                    parameter("language_code", toBcp47(language.primary, Locale.current.region))
                 }
                 firebaseAuth()
                 contentType(ContentType.Application.OctetStream)
